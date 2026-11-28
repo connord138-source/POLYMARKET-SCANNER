@@ -1,6 +1,6 @@
 // Polymarket US adapter. Run with: node test/polymarket-us.test.mjs
 import { generateKeyPairSync, verify as nodeVerify, createPublicKey } from "node:crypto";
-import { signingMessage, decodeSecret, seedToPkcs8, importPmusKey, pmusHeaders, pmusRequest, pmusConfigured, leagueOf, leaguesOf, marketKind, legOfIntent, nameScore, teamsOfTitle, teamOfIntent, slimEvents, matchUsEvent, resolveUsMarket, fetchUsBook, fetchUsBbo, matchFok, matchClose, usLevels, orderIntent, yesPriceFor, roundYesPrice, roundQty, buildUsOrder, usFeePerContract, fillFromExecutions, fillFromOrder, usBalances, usPositionQty, PmusError } from "../src/polymarket-us.js";
+import { signingMessage, decodeSecret, seedToPkcs8, importPmusKey, pmusHeaders, pmusRequest, pmusConfigured, leagueOf, leaguesOf, marketKind, legOfIntent, nameScore, teamsOfTitle, teamOfIntent, slimEvents, matchUsEvent, resolveUsMarket, fetchUsBook, fetchUsBbo, matchFok, matchClose, usLevels, orderIntent, yesPriceFor, roundYesPrice, roundQty, decimalsOf, buildUsOrder, usFeePerContract, fillFromExecutions, fillFromOrder, usBalances, usPositionQty, PmusError } from "../src/polymarket-us.js";
 let pass = 0, fail = 0;
 const check = (n, c, x) => { if (c) pass++; else { fail++; console.error("FAIL:", n, x ?? ""); } };
 
@@ -107,7 +107,7 @@ const check = (n, c, x) => { if (c) pass++; else { fail++; console.error("FAIL:"
   const o = buildUsOrder({ slug: "aec-nfl-buf-lar", action: "BUY", side: "short", effectivePrice: 0.6, tick: 0.01, quantity: 24.39, minQty: 1 });
   check("order: FOK limit in YES terms (short at cost 0.60 = YES 0.40), automatic, synchronous", o.marketSlug === "aec-nfl-buf-lar" && o.intent === "ORDER_INTENT_BUY_SHORT" && o.type === "ORDER_TYPE_LIMIT" && o.price.value === "0.40" && o.price.currency === "USD" && o.quantity === 24 && o.tif === "TIME_IN_FORCE_FILL_OR_KILL" && o.manualOrderIndicator === "MANUAL_ORDER_INDICATOR_AUTOMATIC" && o.synchronousExecution === true && o.maxBlockTime === "5", JSON.stringify(o));
   check("order: tick 0.001 keeps three decimals", buildUsOrder({ slug: "s", action: "BUY", side: "long", effectivePrice: 0.4133, tick: 0.001, quantity: 10, minQty: 0.01 }).price.value === "0.414");
-  check("fee: 0.095 x p(1-p) per contract unless the market states its own", Math.abs(usFeePerContract(0.5) - 0.02375) < 1e-9 && Math.abs(usFeePerContract(0.5, 0.0695) - 0.017375) < 1e-9 && Math.abs(usFeePerContract(0.5, 0.10) - 0.025) < 1e-9);
+  check("fee: 0.11 x p(1-p) per contract unless the market states its own", Math.abs(usFeePerContract(0.5) - 0.0275) < 1e-9 && Math.abs(usFeePerContract(0.5, 0.0695) - 0.017375) < 1e-9 && Math.abs(usFeePerContract(0.5, 0.10) - 0.025) < 1e-9);
   const f = fillFromExecutions([{ lastShares: 10, lastPx: { value: "0.40" }, commissionNotionalCollected: { value: "0.17" } }, { lastShares: 14, lastPx: { value: "0.42" }, commissionNotionalCollected: { value: "0.24" } }], "long");
   check("fill from executions: vwap, fee summed; short side flips the price", f.shares === 24 && Math.abs(f.avgYesPx - 0.4117) < 1e-4 && Math.abs(f.effectivePx - 0.4117) < 1e-4 && f.feeUsd === 0.41 && Math.abs(fillFromExecutions([{ lastShares: 5, lastPx: { value: "0.40" } }], "short").effectivePx - 0.6) < 1e-9 && fillFromExecutions([], "long") === null, JSON.stringify(f));
   const fo = fillFromOrder({ state: "ORDER_STATE_FILLED", cumQuantity: 24, avgPx: { value: "0.41" }, commissionNotionalTotalCollected: { value: "0.4" } }, "long");
@@ -171,6 +171,26 @@ const check = (n, c, x) => { if (c) pass++; else { fail++; console.error("FAIL:"
   const c3 = matchClose(book, "short", 15);
   check("matchClose short: bought back off the YES offers (10 at 40c = 60c return, 5 at 41c = 59c)", c3 && c3.shares === 15 && c3.effectivePx === 0.5967, c3);
   check("matchClose on an empty side: null", matchClose({ bids: [], offers: [] }, "long", 10) === null);
+}
+
+// ---- an order price sits on the market's own tick (Nov 28 2026) ----
+// College football trades on a half-cent tick and the NFL on a quarter cent. The price string was
+// cut to round(-log10(tick)) decimals: "0.30" for a buy at 30.5c, "0.492" for 49.25c.
+{
+  check("decimals: what each tick needs to be written exactly", decimalsOf(0.01) === 2 && decimalsOf(0.005) === 3 && decimalsOf(0.0025) === 4 && decimalsOf(0.001) === 3 && decimalsOf(0.1) === 1 && decimalsOf(0.0001) === 4 && decimalsOf(undefined) === 2 && decimalsOf(0) === 2 && decimalsOf("0.005") === 3);
+  const px = (side, eff, tick) => buildUsOrder({ slug: "s", action: "BUY", side, effectivePrice: eff, tick, quantity: 26, minQty: 0.01 }).price.value;
+  check("order: a half-cent price on a half-cent tick keeps its half cent, long and short", px("long", 0.305, 0.005) === "0.305" && px("long", 0.855, 0.005) === "0.855" && px("short", 0.235, 0.005) === "0.765" && px("short", 0.725, 0.005) === "0.275" && px("short", 0.925, 0.005) === "0.075", [px("long", 0.305, 0.005), px("short", 0.235, 0.005)]);
+  check("order: a quarter-cent price on a quarter-cent tick is written in full, on the grid", px("long", 0.4925, 0.0025) === "0.4925" && px("long", 0.5075, 0.0025) === "0.5075" && px("short", 0.4325, 0.0025) === "0.5675" && px("long", 0.57, 0.0025) === "0.5700", [px("long", 0.4925, 0.0025), px("short", 0.4325, 0.0025)]);
+  check("order: whole-cent and tenth-cent ticks read as before", px("long", 0.41, 0.01) === "0.41" && px("short", 0.6, 0.01) === "0.40" && px("long", 0.4133, 0.001) === "0.414");
+  // the four pairs the two-venue test misjudged: the book held the shares at the planned price
+  const fills = (side, eff, book) => { const o = buildUsOrder({ slug: "s", action: "BUY", side, effectivePrice: eff, tick: 0.005, quantity: 26, minQty: 0.01 }); return matchFok(book, o, side, 0.11); };
+  const a = fills("long", 0.305, { bids: [{ price: 0.295, size: 100 }], offers: [{ price: 0.305, size: 82.7 }] });
+  const b = fills("short", 0.235, { bids: [{ price: 0.765, size: 1043 }], offers: [{ price: 0.775, size: 100 }] });
+  const c = fills("long", 0.855, { bids: [{ price: 0.845, size: 50 }], offers: [{ price: 0.855, size: 76 }] });
+  const d = fills("short", 0.725, { bids: [{ price: 0.275, size: 36 }], offers: [{ price: 0.285, size: 50 }] });
+  check("fok: a buy at 30.5c fills on a book offering 30.5c (it carried a 30c limit before)", a.filled && a.effectivePx === 0.305 && a.limit === 0.305, a);
+  check("fok: the short side at 23.5c, the long side at 85.5c and the short side at 72.5c fill too", b.filled && b.effectivePx === 0.235 && c.filled && c.effectivePx === 0.855 && d.filled && d.effectivePx === 0.725, [b, c, d]);
+  check("fok: the limit is still a limit: one tick worse on the book does not fill", fills("long", 0.305, { bids: [], offers: [{ price: 0.31, size: 500 }] }).filled === false);
 }
 
 console.log(`polymarket-us: ${pass} passed, ${fail} failed`);

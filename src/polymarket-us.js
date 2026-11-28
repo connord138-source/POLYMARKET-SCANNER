@@ -7,7 +7,8 @@
 // synthetic exposure and order prices are always the YES price. Fees: taker
 // feeCoefficient x p x (1-p) per contract, same on buys and sells; every
 // market states its own coefficient (0.0695 through Oct 2026, 0.095 on every
-// NFL / NBA / NHL / CFB market read on Nov 16 2026), makers below $10M/month
+// NFL / NBA / NHL / CFB market read on Nov 16 2026, 0.11 on every one read on
+// Nov 28 2026: the change fell between Nov 24 and Nov 27), makers below $10M/month
 // earn nothing. Retail limit 25 req/s per IP.
 // Secrets PMUS_KEY_ID / PMUS_SECRET_KEY are pushed by
 // .github/workflows/push-polymarket-us-key.yml (keys at polymarket.us/developer).
@@ -15,7 +16,7 @@ import { teamMatchScore, freshUrl } from './xvenue.js';
 
 export const PMUS_API = 'https://api.polymarket.us';
 export const PMUS_GATEWAY = 'https://gateway.polymarket.us';
-export const PMUS_FEE = 0.095;     // the fallback when a market does not state its own feeCoefficient (0.0695 through Oct 2026)
+export const PMUS_FEE = 0.11;      // the fallback when a market does not state its own feeCoefficient (0.0695 through Oct 2026, 0.095 to Nov 24, 0.11 from Nov 27)
 export const PMUS_KEYS = { EVENTS: 'pmus_events', MARKET: 'pmus_market' };
 export const EVENTS_TTL_S = 600, MARKET_TTL_S = 1800;
 // global Polymarket slug prefix -> Polymarket US league slug(s), tried in order (Oct 25 2026: tennis,
@@ -311,7 +312,16 @@ export function roundYesPrice(yes, tick, action, side) {
   return r4(Math.min(1 - t, Math.max(t, k * t)));
 }
 export function roundQty(q, minQty) { const step = Number(minQty) > 0 ? Number(minQty) : 1; return Math.floor(q / step + 1e-9) * step; }
-const decimalsOf = (tick) => Math.max(0, Math.min(6, Math.round(-Math.log10(Number(tick) || 0.01))));
+// The decimals an order price needs to sit exactly on the market's tick: 0.01 -> 2, 0.005 -> 3,
+// 0.0025 -> 4, 0.001 -> 3. Until Nov 28 2026 this was round(-log10(tick)), which gives a 0.005
+// tick (college football) two decimals and a 0.0025 tick (NFL) three: a half-cent price went out
+// as the nearest cent, so a buy at 30.5c carried a 30c limit and could not fill, and a
+// quarter-cent NFL price went out off the tick grid.
+export function decimalsOf(tick) {
+  const t = Number(tick) > 0 ? Number(tick) : 0.01;
+  for (let d = 0; d <= 6; d++) { const x = t * 10 ** d; if (Math.abs(x - Math.round(x)) < 1e-9) return d; }
+  return 6;
+}
 // A limit order in YES terms. Default = marketable FOK with synchronous execution (the taker
 // path). tif 'TIME_IN_FORCE_GOOD_TILL_DATE' + goodTillTime + postOnly = a resting maker order that
 // the venue itself expires (participateDontInitiate: rejected instead of crossing).

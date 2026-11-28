@@ -548,6 +548,51 @@ Commits from the snapshot job use `[skip ci]` and `deploy.yml` ignores
   clean of them from Nov 23 2026), and a taker round trip on Polymarket US
   costs about 5.7c a share at mid prices, not 4.5c. `xvenueReport` computes
   at read time, so its numbers are right from the deploy on.
+  THE ORDER PRICE, AND THE FEE AGAIN (Nov 28 2026, found reading three lone
+  Kalshi legs in a row). `buildUsOrder` wrote its price with
+  round(-log10(tick)) decimals: right for a 0.01 tick (NBA, NHL), two
+  decimals for college football's 0.005 tick and three for the NFL's 0.0025
+  (`orderPriceMinTickSize`; `minimumTradeQty` is 0.01 everywhere). So a
+  half-cent CFB price went out as the nearest cent (a buy at 30.5c carried a
+  30c limit and could not fill; 92.5c carried 93c and did), and a
+  quarter-cent NFL price went out off the tick grid ("0.492" for 49.25c:
+  unfillable in dry, most likely rejected live). `decimalsOf` (exported) now
+  returns the decimals the tick needs (0.005 -> 3, 0.0025 -> 4). Every
+  Polymarket US order went through it: the live executor and live scalp
+  path, the scalp lane's dry-as-live fills, the executor dry run and the
+  cross test's US leg. What it did to the records: (a) the cross test,
+  restated by hand, rows left as recorded: of the 14 pairs sent to Nov 28
+  19:17 UTC, the US check said "would not fill" with the best price equal to
+  the limit on four. Missouri State vs. Jacksonville State (Nov 21, recorded
+  legged_kalshi -$1.01) and Southern Miss vs. Old Dominion (Nov 28,
+  legged_kalshi -$1.11) had both legs there at the second read: fills of
+  about +$0.36 and +$0.40. Toledo vs. Ohio (Nov 27, recorded killed) would
+  have filled its US leg alone at 85.5c with Kalshi gone: a lone US leg
+  whose sell-back was not recorded. Idaho State vs. North Dakota (Nov 28)
+  was wrong at the first read only: by the second the US price had really
+  moved to 86c, so its verdict stands. Recorded: 6 filled +$2.91, 5 lone
+  Kalshi legs -$5.22, 1 lone US leg -$8.27, 2 killed, net -$10.58.
+  Restated: 8 filled +$3.67, 3 lone Kalshi legs -$3.10, 2 lone US legs
+  (-$8.27 and one unknown), 1 killed, net -$7.70 before the unknown leg.
+  gone_t0 / thin_t0 never used the order builder. (b) the scalp test bed:
+  from Nov 19 to Nov 28 it checked 16 dry orders, 2 filled and 14 read "FOK
+  would not fill"; any of those on a CFB or NFL half- or quarter-cent price
+  was this bug, the count is not known, and the scalps it did record are
+  sound. Read its fill rate from this deploy on. (c) the live scalp night of
+  Nov 11-12 (10 orders, none filled) may have carried such prices too; not
+  provable. THE FEE: every market read on Nov 28 (CFB, NFL, NBA, NHL, open
+  and resolved) states `feeCoefficient` 0.11; the cross rows charged 0.095
+  through Nov 24 01:46 UTC and 0.11 from Nov 27 01:30 UTC. `PMUS_FEE` and
+  `US_TAKER_RATE` are 0.11 since Nov 28: a taker round trip on Polymarket US
+  costs about 6.5c a share at mid prices. The lanes that read the market's
+  own coefficient (executor, scalp fills, cross test) were already right;
+  the sampler's stale-US and cross gates and the `us_lane_events` marks were
+  about 0.4c a share too kind at mid prices for those days (the 168h us-lane
+  window is clean of them from about Dec 5). A Claude session CAN reach
+  `gateway.polymarket.us` with curl (public market data: `/v1/market/slug/
+  <slug>` for a market's tick, minimum and fee), unlike the worker's own
+  domain. Tests: test/polymarket-us.test.mjs (54), test/cross-lane.test.mjs
+  (68).
 - `src/crypto-fv.js` — crypto fair value: every Polymarket BTC/ETH/SOL price
   contract ("above $X on <date>" = European digital; "dip to"/"reach" =
   one-touch via reflection) priced from Coinbase realized vol (7d/30d/90d,

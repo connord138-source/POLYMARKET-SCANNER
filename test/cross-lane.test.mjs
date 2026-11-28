@@ -19,12 +19,12 @@ const kBook = (yes, no) => kalshiLevelsOf(kBody(yes, no));
 // ---------- the candidates ----------
 {
   check("candidates: no cross at ordinary quotes", crossCandidates([leg()]).length === 0);
-  // Kalshi bids 58 for the Knicks while the US asks 51: buy US at 51, buy Kalshi NO at 42 -> 1 - .93 = 7c less fees (~2.37 + 1.71)
+  // Kalshi bids 58 for the Knicks while the US asks 51: buy US at 51, buy Kalshi NO at 42 -> 1 - .93 = 7c less fees (~2.75 + 1.71)
   const a = crossCandidates([leg({ k_bid: 0.58, k_ask: 0.60 })]);
-  check("candidates: buy US, sell Kalshi = the US side at its ask and Kalshi NO at 1 - bid", a.length === 1 && a[0].dir === "us_k" && a[0].usSide === "long" && a[0].kSide === "no" && a[0].sUsPx === 0.51 && a[0].sKPx === 0.42 && near(a[0].sEdgeC, 7 - 9.5 * 0.51 * 0.49 - 7 * 0.42 * 0.58, 0.02) && a[0].sUsQty === 700 && !a[0].suspect, a);
+  check("candidates: buy US, sell Kalshi = the US side at its ask and Kalshi NO at 1 - bid", a.length === 1 && a[0].dir === "us_k" && a[0].usSide === "long" && a[0].kSide === "no" && a[0].sUsPx === 0.51 && a[0].sKPx === 0.42 && near(a[0].sEdgeC, 7 - 11 * 0.51 * 0.49 - 7 * 0.42 * 0.58, 0.02) && a[0].sUsQty === 700 && !a[0].suspect, a);
   // Kalshi asks 44 while the US bids 50: buy Kalshi YES at 44, buy the other US side at 1 - .50
   const b = crossCandidates([leg({ k_bid: 0.42, k_ask: 0.44 })]);
-  check("candidates: buy Kalshi, sell US = Kalshi YES at its ask and the other US side at 1 - bid", b.length === 1 && b[0].dir === "k_us" && b[0].usSide === "short" && b[0].kSide === "yes" && b[0].sUsPx === 0.5 && b[0].sKPx === 0.44 && b[0].sUsQty === 600 && near(b[0].sEdgeC, 6 - 9.5 * 0.25 - 7 * 0.44 * 0.56, 0.02), b);
+  check("candidates: buy Kalshi, sell US = Kalshi YES at its ask and the other US side at 1 - bid", b.length === 1 && b[0].dir === "k_us" && b[0].usSide === "short" && b[0].kSide === "yes" && b[0].sUsPx === 0.5 && b[0].sKPx === 0.44 && b[0].sUsQty === 600 && near(b[0].sEdgeC, 6 - 11 * 0.25 - 7 * 0.44 * 0.56, 0.02), b);
   const c = crossCandidates([leg({ us_long: false, k_bid: 0.58, k_ask: 0.60 })]);
   check("candidates: a leg on the short side of the US instrument buys short", c[0].usSide === "short" && crossCandidates([leg({ us_long: false, k_bid: 0.42, k_ask: 0.44 })])[0].usSide === "long");
   check("candidates: under the floor, missing quotes or no market on a venue = nothing", crossCandidates([leg({ k_bid: 0.55 })]).length === 0 && crossCandidates([leg({ k_bid: 0.58, us_slug: null })]).length === 0 && crossCandidates([leg({ k_bid: 0.58, k_ticker: null })]).length === 0 && crossCandidates([leg({ k_bid: null, k_ask: null })]).length === 0 && crossCandidates([null]).length === 0);
@@ -69,9 +69,9 @@ const kBook = (yes, no) => kalshiLevelsOf(kBody(yes, no));
   // US offers 30 at 51 then 500 at 53; Kalshi NO offered (YES bid) 20 at 42 then 200 at 43
   const us = usLevels(usBook([[0.5, 600]], [[0.51, 30], [0.53, 500]]), "BUY", "long");
   const k = kalshiBuyLevels(kBook([[0.58, 20], [0.57, 200]], [[0.38, 300]]), "no");
-  // edges at 0.095 and 0.07: 51+42 -> 7 - 4.08 = 2.92c; 51+43 -> 6 - 4.09 = 1.91c; 53+43 -> 4 - 4.08 < 0
+  // edges at 0.11 and 0.07: 51+42 -> 7 - 4.45 = 2.55c; 51+43 -> 6 - 4.46 = 1.54c; 53+43 -> 4 - 4.46 < 0
   const p = planCross(us, k, { maxShares: 25 });
-  check("plan: takes every share that still locks 1c, to the stake; the limits are the worst levels it takes", p.ok && p.shares === 25 && p.usLimit === 0.51 && p.kLimit === 0.43 && near(p.topEdgeC, 2.92, 0.02), p);
+  check("plan: takes every share that still locks 1c, to the stake; the limits are the worst levels it takes", p.ok && p.shares === 25 && p.usLimit === 0.51 && p.kLimit === 0.43 && near(p.topEdgeC, 2.55, 0.02), p);
   const p2 = planCross(us, k, { maxShares: 100 });
   check("plan: stops where the next share no longer locks 1c (30 at 51 on the US side)", p2.ok && p2.shares === 30 && p2.usLimit === 0.51 && p2.kLimit === 0.43, p2);
   const p3 = planCross(us, k, { maxShares: 100, minLockC: 2.5 });
@@ -91,6 +91,9 @@ const PLAN = { ok: true, shares: 25, usLimit: 0.51, kLimit: 0.42 };
 {
   const m = matchPair(US_OK, K_OK, C, PLAN, MARKET);
   check("match: both legs fill at their limits with each venue's fee", m.us.filled && m.us.px === 0.51 && near(m.us.feeUsd, 25 * 0.095 * 0.51 * 0.49, 0.006) && m.k.filled && m.k.px === 0.42 && m.k.feeUsd === kalshiOrderFee(25, 0.42), m);
+  // a college football pair on its half-cent tick (Southern Miss vs. Old Dominion, Nov 28 2026: read as a lone Kalshi leg)
+  const half = matchPair(usBook([[0.295, 100]], [[0.305, 82.7]]), kBook([[0.36, 300]], [[0.3, 300]]), C, { ok: true, shares: 26, usLimit: 0.305, kLimit: 0.64 }, { tick: 0.005, minQty: 0.01, feeCoef: 0.11, status: "MARKET_STATUS_OPEN" });
+  check("match: a half-cent US price on a half-cent tick fills at that price", half.us.filled && half.us.px === 0.305 && half.k.filled && half.k.px === 0.64 && verdictFor(C, { ok: true, shares: 26, usLimit: 0.305, kLimit: 0.64 }, half, {}).verdict === "filled", half);
   const v = verdictFor(C, PLAN, m, { us: US_OK, k: K_OK });
   check("verdict: both fill = the pair is locked; pays $1 a share less both costs and both fees", v.verdict === "filled" && near(v.pnl, 25 - 25 * 0.51 - 25 * 0.42 - m.us.feeUsd - m.k.feeUsd, 0.011) && near(v.pnlC, 100 * v.pnl / 25, 0.011) && near(v.staked, 25 * 0.93 + m.us.feeUsd + m.k.feeUsd, 0.011), v);
   // Kalshi's bid pulled: only 10 left at 58
