@@ -28,7 +28,7 @@ export const XV_LIVE_BEFORE_MS = 30 * 60e3;        // start sampling 30 min befo
 export const XV_LIVE_AFTER_MS = 4.5 * 3600e3;      // ... and stop 4.5h after it
 export const XV_PRUNE_DAYS = 14;
 export const KALSHI_TAKER_RATE = 0.07;             // per-contract taker fee = rate x p(1-p) (Kalshi fee schedule)
-export const US_TAKER_RATE = 0.095;                // Polymarket US taker fee = 0.095 x p(1-p) (the markets' own feeCoefficient since Nov 2026; it was 0.0695 through October)
+export const US_TAKER_RATE = 0.11;                 // Polymarket US taker fee = 0.11 x p(1-p) (the markets' own feeCoefficient: 0.0695 through October 2026, 0.095 to Nov 24, 0.11 from Nov 27)
 export const US_MAX_BBO_CALLS = 40;                // per minute, one per live game
 export const US_PARALLEL = 10;                     // of those, read at once (the gateway allows 25 requests a second per address)
 

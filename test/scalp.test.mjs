@@ -69,7 +69,7 @@ const ev = (extra = {}) => ({ ts: Math.floor(T0 / 1000), sport: "nba", game: "La
   check("dry minute 2: still holding, marked at the bid, the same game not entered twice", r2.entries === 0 && r2.skipped["already in this game"] === 1 && open2.length === 1 && open2[0].lastBid === 0.43 && open2[0].markC === rtPnlC({ side: "buy", px: 0.40, fee: usFee(0.40) }, 0.43), { r2, open2 });
   const r5 = await run(env, { events: [], legs: [leg(0.46, 0.48)], nowMs: m(5), config: cfg });
   const open5 = JSON.parse(env.SIGNALS_CACHE.m.get(SCALP_KEYS.OPEN));
-  const want = scalpPnl({ side: "buy", px: 0.40, shares: 25 }, 0.46);   // a 6c move: a 4c one no longer covers two 0.095 x p(1-p) fees
+  const want = scalpPnl({ side: "buy", px: 0.40, shares: 25 }, 0.46);   // a 6c move: a 5c one no longer covers two 0.11 x p(1-p) fees
   const row = env.DB.rows[0];
   const day = JSON.parse(env.SIGNALS_CACHE.m.get(SCALP_KEYS.DAY + "2026-11-01"));
   check("day: counts the stale quotes seen and the skip reasons, not only the entries", day.events === 2 && day.kalshiEvents === 0 && day.skipped["already in this game"] === 1, day);
@@ -399,9 +399,9 @@ const kev = (extra = {}) => ({ venue: "kalshi", ts: Math.floor(T0 / 1000), sport
     const r = await go(env, { events: [ev({ side: "sell", px: 0.60 })], legs: [leg(0.60, 0.62)], nowMs: m(0) });
     const p = openOf(env)[0];
     check("dry = live: a sell event's FOK buys the short side off the YES bids (entry 60c in YES terms, 25 contracts)", r.entries === 1 && p && p.side === "sell" && p.px === 0.60 && p.shares === 25 && p.usd === 10, p);
-    book = { bids: [[0.54, 100]], offers: [[0.55, 100]] };
+    book = { bids: [[0.52, 100]], offers: [[0.53, 100]] };
     await go(env, { events: [], legs: [], nowMs: m(5) });
-    check("dry = live exit (short): bought back off the YES offers at 55c, 5c a share less both fees", env.DB.rows[0] && env.DB.rows[0].exit_px === 0.55 && env.DB.rows[0].pnl_c === scalpPnl({ side: "sell", px: 0.60, shares: 25 }, 0.55).pnlC && env.DB.rows[0].pnl_usd > 0, env.DB.rows[0]); }
+    check("dry = live exit (short): bought back off the YES offers at 53c, 7c a share less both fees", env.DB.rows[0] && env.DB.rows[0].exit_px === 0.53 && env.DB.rows[0].pnl_c === scalpPnl({ side: "sell", px: 0.60, shares: 25 }, 0.53).pnlC && env.DB.rows[0].pnl_usd > 0, env.DB.rows[0]); }
   // 4. a thin book at the hold: what is there closes, the rest waits for the next minute
   { const env = mkEnv(); book = { bids: [[0.39, 200]], offers: [[0.40, 100]] };
     await go(env, { events: [ev()], legs: [], nowMs: m(0) });

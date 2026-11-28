@@ -55,14 +55,14 @@ const P = (q, outs, start, toks = ["t0", "t1"], extra = {}) => ({ question: q, o
   const gap = analyzeSeries([{ ts: 0, k_bid: 0.40, k_ask: 0.42, p_bid: 0.40, p_ask: 0.41 }, { ts: 900, k_bid: 0.40, k_ask: 0.42, p_bid: 0.50, p_ask: 0.51 }]);
   check("analyze: a 15-minute gap between samples is not a 'move'", gap.polyMoves === 0);
   check("analyze: missing quotes are skipped", analyzeSeries([{ ts: 0, k_bid: null, k_ask: null, p_bid: 0.4, p_ask: 0.41 }]).bothQuoted === 0);
-  check("us fee", Math.abs(usFee(0.5) - 0.02375) < 1e-9);
+  check("us fee", Math.abs(usFee(0.5) - 0.0275) < 1e-9);
   // Polymarket US sits still through the same +5c move; and at t=0 Kalshi bid 0.48 vs US ask 0.40 clears both fees
   const us = analyzeSeries([
     { ts: 0, k_bid: 0.48, k_ask: 0.50, p_bid: 0.40, p_ask: 0.41, us_bid: 0.39, us_ask: 0.40 },
     { ts: 60, k_bid: 0.40, k_ask: 0.42, p_bid: 0.45, p_ask: 0.46, us_bid: 0.39, us_ask: 0.40 },
   ], { moveC: 3 });
-  // t=60: p_bid 0.45 - us_ask 0.40 - usFee(0.40)=0.0228 -> 0.0272 ; t=0: k_bid 0.48 - us_ask 0.40 - kFee(0.48)=0.017472 - usFee(0.40)=0.0228 -> 0.039728
-  check("analyze: US stale edge and a Kalshi<->US crossing counted", us.usQuoted === 2 && us.staleUs === 1 && Math.abs(us.staleUsEdgeC - 2.72) < 0.01 && us.kUsCross === 1 && Math.abs(us.kUsCrossEdgeC - 3.9728) < 0.01 && Math.abs(us.usSpreadSumC - 2) < 1e-9, JSON.stringify(us));
+  // t=60: p_bid 0.45 - us_ask 0.40 - usFee(0.40)=0.0264 -> 0.0236 ; t=0: k_bid 0.48 - us_ask 0.40 - kFee(0.48)=0.017472 - usFee(0.40)=0.0264 -> 0.036128
+  check("analyze: US stale edge and a Kalshi<->US crossing counted", us.usQuoted === 2 && us.staleUs === 1 && Math.abs(us.staleUsEdgeC - 2.36) < 0.01 && us.kUsCross === 1 && Math.abs(us.kUsCrossEdgeC - 3.6128) < 0.01 && Math.abs(us.usSpreadSumC - 2) < 1e-9, JSON.stringify(us));
 }
 {
   // end-to-end sample with mocked Kalshi, Gamma, CLOB, KV and D1
@@ -124,7 +124,7 @@ const P = (q, outs, start, toks = ["t0", "t1"], extra = {}) => ({ question: q, o
       && x.recent.find(r => r.ts === 60 && r.game === "A").persisted === false && x.recent.find(r => r.ts === 60 && r.game === "A").nextC < 0
       && x.games[0].game === "nhl|A" && x.games[0].n === 2 && x.games[0].persisted === 1 && x.games[1].game === "nhl|B" && x.games[1].n === 2 && x.medUsQty === 300 && x.withUsQty === 3
       && x.avgC > 1 && x.avgC < 3 && x.avgPersistedC > 1.5, JSON.stringify(x));
-    check("crosses: a 5c raw gap near 50c is only a ~0.9c cross after both taker fees, and a 4c gap is none", Math.abs(x.recent.find(r => r.ts === 60 && r.game === "B").c - (0.55 - 0.50 - 0.07 * 0.55 * 0.45 - 0.095 * 0.5 * 0.5) * 100) < 0.02 && collectCrosses(new Map([["k", [row(0, "D", "Stars", 0.54, 0.56, 0.49, 0.50)]]])).n === 0, JSON.stringify(x.recent));
+    check("crosses: a 5c raw gap near 50c is only a ~0.5c cross after both taker fees, and a 4c gap is none", Math.abs(x.recent.find(r => r.ts === 60 && r.game === "B").c - (0.55 - 0.50 - 0.07 * 0.55 * 0.45 - 0.11 * 0.5 * 0.5) * 100) < 0.02 && collectCrosses(new Map([["k", [row(0, "D", "Stars", 0.54, 0.56, 0.49, 0.50)]]])).n === 0, JSON.stringify(x.recent));
   }
   check("report: per-sport aggregates incl. US and quoted counts", rep.rows === 2 && rep.legs === 1 && rep.bySport.nfl.polyMoves === 1 && rep.bySport.nfl.staleKalshi === 1 && rep.bySport.nfl.staleRate === 1 && rep.bySport.nfl.avgKalshiSpreadC === 2 && rep.bySport.nfl.staleUs === 1 && rep.bySport.nfl.avgUsSpreadC === 1 && rep.bySport.nfl.kUsCross === 0 && rep.quoted.nfl.kalshi === 2 && rep.quoted.nfl.polymarketUs === 2 && rep.last && rep.last.live === 0 && rep.boot && rep.boot.stage === "done", JSON.stringify({ bySport: rep.bySport, quoted: rep.quoted }));
   // Kalshi missing entirely (the throttled nights): Polymarket US metrics must still compute
